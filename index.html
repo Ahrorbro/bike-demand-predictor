@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bike Demand Predictor</title>
+<meta name="description" content="Predict whether Seoul bike-sharing demand will be high in a given hour, from the hour, day and weather. Gradient boosting model, course project.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool for an operator, shown to a professor: calm, exact, one warm signal
+   IDEA a dispatcher's console: set the hour and weather, one readout answers HIGH or Normal
+   PICTURE the verdict card with a probability ring, and a 24-hour bar strip for the same weather
+   COLOUR graphite panels, white ink, warm orange only for HIGH, cool sky blue for Normal and controls
+   TYPE Inter Tight 800 display + Inter text
+   LAYOUT laptop: inputs 38% left, verdict + day strip right; phone: title, verdict, strip, inputs */
+:root{color-scheme:light dark;--bg:light-dark(#eef1f4,#121417);--panel:light-dark(#ffffff,#1b1f24);--sunk:light-dark(#f4f6f8,#14171b);--ink:light-dark(#0e1116,#eef1f4);--mute:light-dark(#5b6672,#9aa4ae);--line:light-dark(#d9dee4,#2b3138);--hi:light-dark(#e8621c,#ff8a3d);--lo:light-dark(#0b84c6,#4cb8f0);--hiSoft:light-dark(#fdebdf,#3a2418);--loSoft:light-dark(#e0f1fb,#14293a);--bar:light-dark(#c3cbd3,#3a424b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-inline:max(4vw,16px)}
+.wrap{max-width:1200px;margin:0 auto}
+.brand{display:flex;align-items:center;gap:10px;color:var(--mute);font-weight:600;font-size:14px;margin-bottom:14px}
+.brand svg{width:30px;height:30px}
+h1{font:800 clamp(30px,4vw,44px)/1.05 "Inter Tight",Inter,sans-serif;letter-spacing:-.02em;margin:0 0 8px;text-wrap:balance}
+h2{font:800 20px/1.2 "Inter Tight",Inter,sans-serif;margin:0}
+h3{font:600 13px/1 Inter,sans-serif;color:var(--mute);margin:0 0 10px}
+.sub{color:var(--mute);margin:0 0 18px;max-width:68ch}
+.presets{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}
+button{font:600 14px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:0 14px;min-height:40px;cursor:pointer;transition:border-color .15s,background .15s}
+button:hover{border-color:var(--lo)}
+button.on{background:var(--lo);border-color:var(--lo);color:#fff}
+.grid{display:grid;grid-template-columns:minmax(0,38fr) minmax(0,62fr);gap:16px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+.sec+.sec{margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+.hourtop{display:flex;justify-content:space-between;align-items:baseline}
+.hourtop b{font:800 30px "Inter Tight",sans-serif}
+input[type=range]{width:100%;accent-color:var(--lo);height:36px;margin:0}
+.ticks{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:-4px}
+.segm{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--sunk);border:1px solid var(--line);border-radius:12px;padding:4px;gap:4px;margin-top:12px}
+.segm button{border:0;border-radius:9px;background:transparent;min-height:38px}
+.segm button.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.monthrow{display:flex;gap:8px;margin-bottom:12px}
+.fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 12px}
+label.f{display:flex;flex-direction:column;gap:5px;font-size:14px;color:var(--mute);font-weight:500}
+.in{position:relative}
+.in span{position:absolute;right:11px;top:50%;transform:translateY(-50%);font-size:13px;color:var(--mute);pointer-events:none}
+input[type=number],select{font:16px Inter,sans-serif;color:var(--ink);background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:9px 44px 9px 11px;min-height:44px;width:100%;-moz-appearance:textfield}
+select{padding-right:11px;flex:1}
+input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+input:disabled{opacity:.75}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--lo);outline-offset:2px}
+.tog{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--mute);margin-top:2px;cursor:pointer}
+.tog input{accent-color:var(--lo);width:16px;height:16px}
+.verdict{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px;align-items:center;border-left:6px solid var(--lo);transition:border-color .3s}
+.verdict.high{border-left-color:var(--hi)}
+.pill{display:inline-flex;align-items:center;gap:7px;font:600 13px Inter,sans-serif;padding:5px 11px;border-radius:999px;background:var(--loSoft);color:var(--lo)}
+.verdict.high .pill{background:var(--hiSoft);color:var(--hi)}
+.pill i{width:8px;height:8px;border-radius:50%;background:currentColor}
+.v{font:800 clamp(36px,5vw,56px)/1.05 "Inter Tight",sans-serif;letter-spacing:-.02em;margin:10px 0 6px}
+.why{color:var(--mute);font-size:15px;margin:0;max-width:54ch}
+.ring{width:132px;height:132px}
+.ring text{font:800 28px "Inter Tight",sans-serif;fill:var(--ink)}
+.stats{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.stats div{background:var(--sunk);border-radius:10px;padding:9px 12px}
+.stats b{display:block;font:800 20px "Inter Tight",sans-serif;white-space:nowrap}
+.stats span{font-size:13px;color:var(--mute)}
+.charthead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.cutrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;margin:12px 0 4px;font-size:14px;color:var(--mute)}
+.cutrow b{font:800 18px "Inter Tight",sans-serif;color:var(--ink);white-space:nowrap}
+.fig{position:relative;height:240px;margin-top:8px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg.d text{font:13px Inter,sans-serif;fill:var(--mute)}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-top:6px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.about{background:var(--panel);border-top:1px solid var(--line)}
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0 18px}
+.facts div{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.facts b{display:block;font:800 28px "Inter Tight",sans-serif;white-space:nowrap}
+.facts span{font-size:14px;color:var(--mute)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+ol{margin:0;padding-left:20px}li{margin:6px 0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--mute);font-weight:600}
+th:first-child,td:first-child{text-align:left}
+tr.best td{font-weight:700;color:var(--lo)}
+.note{font-size:13px;color:var(--mute);margin:10px 0 0}
+footer{font-size:13px;color:var(--mute)}
+#err{display:none;color:var(--hi);font-weight:600}
+@media(max-width:880px){.grid,.two{grid-template-columns:minmax(0,1fr)}.out{order:-1}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.verdict{grid-template-columns:minmax(0,1fr)}.ring{width:104px;height:104px;grid-row:1;justify-self:end;margin-bottom:-60px}.stats b{font-size:17px}table{font-size:13px}th,td{padding:6px 4px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main class="band"><div class="wrap">
+<div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="8" cy="21" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="24" cy="21" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M8 21l5-10h8l3 10M13 11l-2-3h-3M21 11l-1-3h3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Seoul bike-sharing · demand predictor</div>
+<h1>Will this hour be a bike rush?</h1>
+<p class="sub">Set the hour, the day and the weather. A gradient boosting model trained on a year of real Seoul rentals predicts whether demand will be <b>high</b> (more than 997 bikes in the hour) or <b>normal</b>.</p>
+<p id="err">Could not load the model file. Please reload the page.</p>
+<div class="presets" id="presets" aria-label="Example situations"></div>
+<div class="grid">
+ <form class="card" id="form" autocomplete="off">
+  <div class="sec">
+   <h3>When</h3>
+   <div class="hourtop"><label for="hour">Hour of day</label><b id="hourOut">18:00</b></div>
+   <input type="range" id="hour" min="0" max="23" step="1" value="18">
+   <div class="ticks"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div>
+   <div class="segm" id="day" role="group" aria-label="Type of day"><button type="button" data-d="weekday" class="on">Weekday</button><button type="button" data-d="weekend">Weekend</button><button type="button" data-d="holiday">Holiday</button></div>
+  </div>
+  <div class="sec">
+   <h3>Weather</h3>
+   <div class="monthrow"><select id="month" aria-label="Month"></select><button type="button" id="fill">Use typical weather</button></div>
+   <div class="fields">
+    <label class="f" for="temp">Temperature<div class="in"><input type="number" id="temp" step="0.1"><span>°C</span></div></label>
+    <label class="f" for="humidity">Humidity<div class="in"><input type="number" id="humidity" step="1" min="0" max="100"><span>%</span></div></label>
+    <label class="f" for="wind">Wind<div class="in"><input type="number" id="wind" step="0.1" min="0"><span>m/s</span></div></label>
+    <label class="f" for="vis">Visibility<div class="in"><input type="number" id="vis" step="0.1" min="0"><span>km</span></div></label>
+    <label class="f" for="rain">Rain<div class="in"><input type="number" id="rain" step="0.1" min="0"><span>mm/h</span></div></label>
+    <label class="f" for="snow">Snow<div class="in"><input type="number" id="snow" step="0.1" min="0"><span>cm</span></div></label>
+    <label class="f" for="dew">Dew point<div class="in"><input type="number" id="dew" step="0.1"><span>°C</span></div><span class="tog"><input type="checkbox" id="dewAuto" checked> auto</span></label>
+    <label class="f" for="solar">Sunshine<div class="in"><input type="number" id="solar" step="0.01" min="0"><span>MJ/m²</span></div><span class="tog"><input type="checkbox" id="solarAuto" checked> auto</span></label>
+   </div>
+  </div>
+ </form>
+ <div class="out">
+  <div class="card verdict" id="verdictCard" aria-live="polite">
+   <div><span class="pill"><i></i><span id="pillTxt">Prediction</span></span><div class="v" id="verdict">–</div><p class="why" id="why"></p></div>
+   <svg class="ring" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50" fill="none" stroke="var(--line)" stroke-width="11"/><circle id="arc" cx="60" cy="60" r="50" fill="none" stroke="var(--lo)" stroke-width="11" stroke-linecap="round" transform="rotate(-90 60 60)" stroke-dasharray="0 400" style="transition:stroke-dasharray .4s,stroke .3s"/><text id="pct" x="60" y="69" text-anchor="middle">–</text></svg>
+   <div class="stats"><div><b id="sProb">–</b><span>chance of high demand</span></div><div><b id="sAvg">–</b><span>bikes on average at this hour</span></div><div><b id="sCut">–</b><span>cut-off used</span></div></div>
+  </div>
+  <div class="card" style="margin-top:16px">
+   <div class="charthead"><h2>The whole day with this weather</h2></div>
+   <div class="cutrow"><label for="cutoff">Cut-off</label><input type="range" id="cutoff" min="0.05" max="0.95" step="0.05" value="0.5"><b id="cutOut">0.50</b></div>
+   <div class="presets" id="cuts" style="margin:0"><button type="button" data-c="0.5" class="on">Standard 0.50</button><button type="button" data-c="0.25">Careful 0.25</button><button type="button" data-c="0.05">Cost rule 0.05</button></div>
+   <div class="fig"><svg class="d" id="dayChart" role="img" aria-label="Chance of high demand for each hour of the day"></svg></div>
+   <div class="legend"><span><i style="background:var(--hi)"></i>above cut-off: send extra bikes</span><span><i style="background:var(--bar)"></i>normal</span><span><i style="border:2px solid var(--ink)"></i>selected hour</span></div>
+  </div>
+ </div>
+</div>
+</div></main>
+
+<section class="band about"><div class="wrap">
+<h2 style="font-size:26px">How the model was built and tested</h2>
+<div class="facts" id="facts"></div>
+<div class="two">
+ <ol>
+  <li><b>Data:</b> Seoul Bike Sharing Demand (UCI Machine Learning Repository #560), 8,760 hours from Dec 2017 to Nov 2018. The 295 hours when the system was closed were removed, leaving 8,465 hours.</li>
+  <li><b>Label:</b> “high” = more than <b>997 bikes/hour</b>, the 75th percentile of the <i>training months only</i>, so no information leaks from the test months.</li>
+  <li><b>Features (34):</b> hour of day (24 one-hot columns), temperature, humidity, wind, visibility, dew point, sunshine, rain, snow, holiday and weekend.</li>
+  <li><b>Fair test:</b> trained on Dec–Aug and tested once on Sep–Nov, months the model had never seen. Five models were compared, and gradient boosting won.</li>
+  <li><b>This app:</b> the same model and settings, retrained on all 12 months. This fixes the autumn drift found in the test.</li>
+ </ol>
+ <div>
+  <div class="scroll"><table>
+   <thead><tr><th>Model (test Sep–Nov)</th><th>Accuracy</th><th>Recall</th><th>F1</th><th>ROC-AUC</th></tr></thead>
+   <tbody id="tbl"></tbody></table></div>
+  <p class="note">Recall = share of real busy hours the model caught. Accuracy alone misleads: “always normal” scores 59% but catches no peaks. Because a missed peak costs more than a false alarm (5 : 1 in the analysis), a lower cut-off can be chosen above.</p>
+ </div>
+</div>
+</div></section>
+
+<footer class="band"><div class="wrap">
+Course project “Identify high-demand rental periods” by Ahrorbek Xaldaraliyev. Model: scikit-learn HistGradientBoostingClassifier, exported to run in this page; predictions match Python exactly. Built with help from an AI assistant (Claude). Data: Sathishkumar V E, Park &amp; Cho (2020), UCI #560. A prediction is a probability learned from 2017–18 data, not a guarantee.
+</div></footer>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const PRESETS = [
+ {n:"Summer evening rush", v:{hour:18,day:"weekday",temp:26,humidity:55,wind:2.1,vis:16,rain:0,snow:0}},
+ {n:"Rainy weekday morning", v:{hour:8,day:"weekday",temp:19,humidity:93,wind:1.4,vis:3,rain:4.5,snow:0}},
+ {n:"Freezing winter night", v:{hour:23,day:"weekday",temp:-8,humidity:40,wind:2.5,vis:20,rain:0,snow:0}},
+ {n:"Autumn Sunday afternoon", v:{hour:15,day:"weekend",temp:16,humidity:45,wind:1.8,vis:20,rain:0,snow:0}},
+ {n:"Spring holiday", v:{hour:14,day:"holiday",temp:14,humidity:50,wind:2.4,vis:18,rain:0,snow:0}}
+];
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+let M = null, day = "weekday";
+
+const dewPoint = (t, rh) => { rh = Math.min(Math.max(rh, 1), 100); const a = 17.62, b = 243.12, g = Math.log(rh/100) + a*t/(b+t); return b*g/(a-g); };
+const num = id => { const x = parseFloat($(id).value); return Number.isFinite(x) ? x : 0; };
+const solarFor = h => M.solar_by_hour[String(h)];
+
+function row(hour, solarOverride){
+ const t = num("temp"), h = num("humidity");
+ const v = {temp:t, humidity:h, wind:num("wind"), visibility:num("vis")*100,
+  dew_point: $("dewAuto").checked ? dewPoint(t,h) : num("dew"),
+  solar: solarOverride != null ? solarOverride : num("solar"),
+  rain:num("rain"), snow:num("snow"), holiday: day==="holiday"?1:0, weekend: day==="weekend"?1:0};
+ for (let i=0;i<24;i++) v["h_"+i] = i===hour ? 1 : 0;
+ return M.features.map(f => v[f]);
+}
+function predict(x){
+ let s = M.base;
+ for (const t of M.trees){ let i = 0; while(!t[i][4]) i = x[t[i][0]] <= t[i][1] ? t[i][2] : t[i][3]; s += t[i][5]; }
+ return 1/(1+Math.exp(-s));
+}
+function syncAuto(){
+ if ($("dewAuto").checked) $("dew").value = dewPoint(num("temp"), num("humidity")).toFixed(1);
+ if ($("solarAuto").checked) $("solar").value = solarFor(+$("hour").value).toFixed(2);
+ $("dew").disabled = $("dewAuto").checked; $("solar").disabled = $("solarAuto").checked;
+}
+function drawDay(){
+ const s = $("dayChart"), W = s.clientWidth, H = s.clientHeight; if (!W || !M) return;
+ const cut = +$("cutoff").value, hr = +$("hour").value;
+ const L = 40, R = 6, T = 8, B = 24, iw = W-L-R, ih = H-T-B, bw = iw/24;
+ const y = p => T + ih*(1-p);
+ let g = "";
+ [0,0.25,0.5,0.75,1].forEach(p => { g += `<line x1="${L}" x2="${W-R}" y1="${y(p)}" y2="${y(p)}" stroke="var(--line)"/><text x="${L-6}" y="${y(p)+4}" text-anchor="end">${Math.round(p*100)}%</text>`; });
+ for (let h=0;h<24;h++){
+  const p = predict(row(h, $("solarAuto").checked ? solarFor(h) : null)), hi = p >= cut;
+  const x = L + h*bw + bw*0.16, w = bw*0.68, bh = Math.max(ih*p, 2);
+  g += `<rect x="${x}" y="${T+ih-bh}" width="${w}" height="${bh}" rx="3" fill="${hi?'var(--hi)':'var(--bar)'}" ${h===hr?'stroke="var(--ink)" stroke-width="2"':''}><title>${h}:00 · ${(p*100).toFixed(0)}%</title></rect>`;
+  const step = W < 520 ? 6 : 3;
+  if (h % step === 0 || h === hr) g += `<text x="${L+h*bw+bw/2}" y="${H-6}" text-anchor="middle" ${h===hr?'style="fill:var(--ink);font-weight:700"':''}>${h}</text>`;
+ }
+ g += `<line x1="${L}" x2="${W-R}" y1="${y(cut)}" y2="${y(cut)}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="5 4" opacity=".7"/>`;
+ s.innerHTML = g;
+}
+function update(){
+ if (!M) return;
+ syncAuto();
+ const hr = +$("hour").value, cut = +$("cutoff").value;
+ $("hourOut").textContent = String(hr).padStart(2,"0") + ":00";
+ $("cutOut").textContent = cut.toFixed(2);
+ const p = predict(row(hr)), high = p >= cut, avg = Math.round(M.avg_by_hour[String(hr)]);
+ $("verdictCard").classList.toggle("high", high);
+ $("pillTxt").textContent = high ? "Prepare extra bikes" : "No action needed";
+ $("verdict").textContent = high ? "High demand" : "Normal demand";
+ $("why").textContent = high
+   ? `The model gives a ${Math.round(p*100)}% chance that more than 997 bikes are rented at ${hr}:00. Move bikes to busy stations before this hour.`
+   : `Only a ${Math.round(p*100)}% chance of more than 997 bikes at ${hr}:00, below the ${cut.toFixed(2)} cut-off.`;
+ $("pct").textContent = Math.round(p*100) + "%";
+ $("arc").setAttribute("stroke-dasharray", `${(p*314.16).toFixed(1)} 400`);
+ $("arc").setAttribute("stroke", high ? "var(--hi)" : "var(--lo)");
+ $("sProb").textContent = p.toFixed(2); $("sAvg").textContent = avg.toLocaleString("en-US"); $("sCut").textContent = cut.toFixed(2);
+ document.querySelectorAll("#cuts button").forEach(b => b.classList.toggle("on", Math.abs(+b.dataset.c - cut) < 1e-9));
+ document.querySelectorAll("#day button").forEach(b => b.classList.toggle("on", b.dataset.d === day));
+ drawDay();
+}
+function setVals(v){
+ $("hour").value = v.hour; day = v.day;
+ ["temp","humidity","wind","vis","rain","snow"].forEach(k => $(k).value = v[k]);
+ $("dewAuto").checked = true; $("solarAuto").checked = true; update();
+}
+function fillMonth(){
+ const t = M.typical[$("month").value];
+ $("temp").value = t.temp; $("humidity").value = t.humidity; $("wind").value = t.wind;
+ $("vis").value = (t.visibility/100).toFixed(1); $("rain").value = t.rain; $("snow").value = t.snow;
+ $("dewAuto").checked = true; $("solarAuto").checked = true; update();
+}
+
+$("presets").innerHTML = PRESETS.map((p,i) => `<button type="button" data-i="${i}">${p.n}</button>`).join("");
+$("presets").addEventListener("click", e => { const b = e.target.closest("button"); if (!b || !M) return; setVals(PRESETS[+b.dataset.i].v); document.querySelectorAll("#presets button").forEach(x => x.classList.toggle("on", x === b)); });
+$("month").innerHTML = MONTHS.map((m,i) => `<option value="${i+1}" ${i===5?"selected":""}>${m}</option>`).join("");
+$("fill").addEventListener("click", fillMonth);
+$("day").addEventListener("click", e => { const b = e.target.closest("button"); if (b){ day = b.dataset.d; update(); } });
+$("form").addEventListener("input", () => { document.querySelectorAll("#presets button").forEach(x => x.classList.remove("on")); update(); });
+$("form").addEventListener("submit", e => e.preventDefault());
+$("cutoff").addEventListener("input", update);
+$("cuts").addEventListener("click", e => { const b = e.target.closest("button"); if (b){ $("cutoff").value = b.dataset.c; update(); } });
+const ro = new ResizeObserver(drawDay); ro.observe($("dayChart"));
+
+fetch("model.json").then(r => r.json()).then(m => {
+ M = m;
+ const rows = [["Always “normal” (baseline)",.5911,0,0,.5],["Logistic regression",.7537,.428,.587,.9274],["Decision tree (depth 5)",.7212,.4432,.5652,.8003],["Random forest",.8188,.6199,.7367,.9075],["Gradient boosting (used here)",.8327,.6616,.7638,.9321]];
+ $("tbl").innerHTML = rows.map((r,i) => `<tr class="${i===4?'best':''}"><td>${r[0]}</td><td>${(r[1]*100).toFixed(1)}%</td><td>${(r[2]*100).toFixed(1)}%</td><td>${r[3].toFixed(2)}</td><td>${r[4].toFixed(2)}</td></tr>`).join("");
+ $("facts").innerHTML = [["8,465","hours of real data"],["997","bikes/hour = “high”"],["0.93","ROC-AUC on unseen months"],["83%","accuracy (baseline 59%)"]].map(f => `<div><b>${f[0]}</b><span>${f[1]}</span></div>`).join("");
+ setVals(PRESETS[0].v); $("presets").firstElementChild.classList.add("on");
+}).catch(() => { $("err").style.display = "block"; });
+}
+</script>
+</body>
+</html>

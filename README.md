@@ -24,6 +24,29 @@ An honest note: a tuned RBF SVM ties gradient boosting in time-series cross-vali
 - needs no feature scaling;
 - is light enough to run in the browser.
 
+## How the algorithms work: kNN and gradient boosting written from scratch
+
+`from_scratch/` contains both models written by hand in NumPy, without scikit-learn. On the project data they give **exactly the same predictions** as the scikit-learn models: 0 of 1,937 test hours differ, and the largest probability difference is about 1e-16.
+
+| File | What it shows |
+|---|---|
+| [`walkthrough.ipynb`](from_scratch/walkthrough.ipynb) | **Start here.** Both algorithms step by step on real hours: distances and votes, gradients, the first tree's splits, one hour's score after each tree, the loss curve |
+| [`knn_from_scratch.py`](from_scratch/knn_from_scratch.py) | Standardization, vectorized Euclidean distance, the 31 nearest neighbours, majority vote |
+| [`gradient_boosting_from_scratch.py`](from_scratch/gradient_boosting_from_scratch.py) | Feature binning, histogram split search with gain $G_L^2/H_L + G_R^2/H_R - G^2/H$, best-first tree growth (31 leaves), Newton leaf values, 100 boosting rounds with learning rate 0.1 |
+| [`compare_with_sklearn.py`](from_scratch/compare_with_sklearn.py) | Runs both and compares them with scikit-learn |
+| [`data_prep.py`](from_scratch/data_prep.py) | The same cleaning, time split, label and 34 features as the notebook |
+
+| Test set (Sep–Nov) | Accuracy | Precision | Recall | F1 | ROC-AUC |
+|---|---|---|---|---|---|
+| kNN from scratch (k=31) | 0.8307 | 0.9085 | 0.6515 | 0.7588 | 0.9464 |
+| kNN scikit-learn | 0.8307 | 0.9085 | 0.6515 | 0.7588 | 0.9464 |
+| Gradient boosting from scratch | 0.8327 | 0.9034 | 0.6616 | 0.7638 | 0.9321 |
+| Gradient boosting scikit-learn | 0.8327 | 0.9034 | 0.6616 | 0.7638 | 0.9321 |
+
+```bash
+python from_scratch/compare_with_sklearn.py        # from the repository root
+```
+
 ## Repository structure
 
 ```
@@ -42,6 +65,8 @@ model_comparison/       Extra runs behind the "why boosting, not kNN/SVM/NB" com
   cv_svm.py             SVM cross-validation + per-month AUC
   cv_gb.py              Light tuning of SVM and boosting
   perm.py               Permutation importance of boosting
+
+from_scratch/           kNN and gradient boosting written by hand (see section above)
 
 explainer/              Interactive page: trees, sigmoid, boosting, why not other models
   gen.py                Builds explainer/data.json from the raw data

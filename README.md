@@ -26,12 +26,14 @@ An honest note: a tuned RBF SVM ties gradient boosting in time-series cross-vali
 
 ## How the algorithms work: kNN and gradient boosting written from scratch
 
-`from_scratch/` contains both models written by hand in NumPy, without scikit-learn. On the project data they give **exactly the same predictions** as the scikit-learn models: 0 of 1,937 test hours differ, and the largest probability difference is about 1e-16.
+`from_scratch/` contains the four models compared in the proposal (gradient boosting, kNN, decision tree and logistic regression), each written by hand in NumPy without scikit-learn. On the project data they give **the same predictions** as the scikit-learn models: 0 of 1,937 test hours differ. For logistic regression the probabilities differ by at most 0.004, only because scikit-learn's solver stops at tolerance 1e-4; when it is run to full convergence the gap is below 1e-6.
 
 | File | What it shows |
 |---|---|
 | [`walkthrough.ipynb`](from_scratch/walkthrough.ipynb) | **Start here.** Both algorithms step by step on real hours: distances and votes, gradients, the first tree's splits, one hour's score after each tree, the loss curve |
 | [`knn_from_scratch.py`](from_scratch/knn_from_scratch.py) | Standardization, vectorized Euclidean distance, the 31 nearest neighbours, majority vote |
+| [`decision_tree_from_scratch.py`](from_scratch/decision_tree_from_scratch.py) | Gini impurity, exhaustive search over every feature and threshold, depth 5 |
+| [`logistic_regression_from_scratch.py`](from_scratch/logistic_regression_from_scratch.py) | Sigmoid, log-loss + L2, Newton's method (12 steps) |
 | [`gradient_boosting_from_scratch.py`](from_scratch/gradient_boosting_from_scratch.py) | Feature binning, histogram split search with gain $G_L^2/H_L + G_R^2/H_R - G^2/H$, best-first tree growth (31 leaves), Newton leaf values, 100 boosting rounds with learning rate 0.1 |
 | [`compare_with_sklearn.py`](from_scratch/compare_with_sklearn.py) | Runs both and compares them with scikit-learn |
 | [`data_prep.py`](from_scratch/data_prep.py) | The same cleaning, time split, label and 34 features as the notebook |
@@ -42,6 +44,10 @@ An honest note: a tuned RBF SVM ties gradient boosting in time-series cross-vali
 | kNN scikit-learn | 0.8307 | 0.9085 | 0.6515 | 0.7588 | 0.9464 |
 | Gradient boosting from scratch | 0.8327 | 0.9034 | 0.6616 | 0.7638 | 0.9321 |
 | Gradient boosting scikit-learn | 0.8327 | 0.9034 | 0.6616 | 0.7638 | 0.9321 |
+| Decision tree from scratch (depth 5) | 0.7212 | 0.7800 | 0.4432 | 0.5652 | 0.8003 |
+| Decision tree scikit-learn | 0.7212 | 0.7800 | 0.4432 | 0.5652 | 0.8003 |
+| Logistic regression from scratch | 0.7537 | 0.9339 | 0.4280 | 0.5870 | 0.9272 |
+| Logistic regression scikit-learn | 0.7537 | 0.9339 | 0.4280 | 0.5870 | 0.9274 |
 
 ```bash
 python from_scratch/compare_with_sklearn.py        # from the repository root
@@ -61,6 +67,7 @@ export_model.py         Retrains the final model on all 12 months and exports it
 index.html + model.json The web app (pure JavaScript, no server; same predictions as scikit-learn)
 
 model_comparison/       Extra runs behind the "why boosting, not kNN/SVM/NB" comparison
+  four_models.py        Proposal comparison: GB, kNN, tree, logistic regression + confusion matrices → four_models.json
   compare.py            Test-set scores of all models    → compare.json
   cv_svm.py             SVM cross-validation + per-month AUC
   cv_gb.py              Light tuning of SVM and boosting
@@ -84,6 +91,7 @@ jupyter notebook analysis.ipynb          # or upload to Google Colab with the da
 python export_model.py data/SeoulBikeData_raw.csv model.json
 
 # 3. Model comparison
+python model_comparison/four_models.py      # the 4 models in the proposal, with confusion matrices
 python model_comparison/compare.py data/SeoulBikeData_raw.csv model_comparison/compare.json
 python model_comparison/cv_svm.py  data/SeoulBikeData_raw.csv model_comparison/compare.py
 python model_comparison/cv_gb.py   data/SeoulBikeData_raw.csv model_comparison/compare.py

@@ -26,7 +26,7 @@ An honest note: a tuned RBF SVM ties gradient boosting in time-series cross-vali
 
 ## How the algorithms work: kNN and gradient boosting written from scratch
 
-`from_scratch/` contains the four models compared in the proposal (gradient boosting, kNN, decision tree and logistic regression), each written by hand in NumPy without scikit-learn. On the project data they give **the same predictions** as the scikit-learn models: 0 of 1,937 test hours differ. For logistic regression the probabilities differ by at most 0.004, only because scikit-learn's solver stops at tolerance 1e-4; when it is run to full convergence the gap is below 1e-6.
+`from_scratch/` contains the three models compared in the proposal (gradient boosting, kNN and a decision tree), plus logistic regression as an extra, each written by hand in NumPy without scikit-learn. On the project data they give **the same predictions** as the scikit-learn models: 0 of 1,937 test hours differ. For logistic regression the probabilities differ by at most 0.004, only because scikit-learn's solver stops at tolerance 1e-4; when it is run to full convergence the gap is below 1e-6.
 
 | File | What it shows |
 |---|---|
@@ -67,7 +67,7 @@ export_model.py         Retrains the final model on all 12 months and exports it
 index.html + model.json The web app (pure JavaScript, no server; same predictions as scikit-learn)
 
 model_comparison/       Extra runs behind the "why boosting, not kNN/SVM/NB" comparison
-  four_models.py        Proposal comparison: GB, kNN, tree, logistic regression + confusion matrices → four_models.json
+  three_models.py       Proposal comparison: gradient boosting, kNN, decision tree + confusion matrices → three_models.json
   compare.py            Test-set scores of all models    → compare.json
   cv_svm.py             SVM cross-validation + per-month AUC
   cv_gb.py              Light tuning of SVM and boosting
@@ -91,7 +91,7 @@ jupyter notebook analysis.ipynb          # or upload to Google Colab with the da
 python export_model.py data/SeoulBikeData_raw.csv model.json
 
 # 3. Model comparison
-python model_comparison/four_models.py      # the 4 models in the proposal, with confusion matrices
+python model_comparison/three_models.py     # the 3 models in the proposal, with confusion matrices
 python model_comparison/compare.py data/SeoulBikeData_raw.csv model_comparison/compare.json
 python model_comparison/cv_svm.py  data/SeoulBikeData_raw.csv model_comparison/compare.py
 python model_comparison/cv_gb.py   data/SeoulBikeData_raw.csv model_comparison/compare.py

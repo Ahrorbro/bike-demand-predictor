@@ -1,9 +1,9 @@
-"""The four models compared in the proposal: gradient boosting, kNN, decision tree, logistic regression.
+"""The three models compared in the proposal: gradient boosting, kNN and a decision tree.
 
 Same data, same time split (train Dec-Aug, test Sep-Nov), same settings as analysis.ipynb.
-Writes model_comparison/four_models.json with test metrics, time-series CV ROC-AUC and confusion matrices.
+Writes model_comparison/three_models.json with test metrics, time-series CV ROC-AUC and confusion matrices.
 
-Run from the repository root:   python model_comparison/four_models.py
+Run from the repository root:   python model_comparison/three_models.py
 """
 import json, os, sys
 import numpy as np
@@ -12,7 +12,6 @@ from data_prep import load
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.tree import DecisionTreeClassifier
-from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import make_pipeline
 from sklearn.model_selection import TimeSeriesSplit
@@ -25,7 +24,6 @@ MODELS = {
     "Gradient boosting":   HistGradientBoostingClassifier(random_state=0),
     "kNN (k=31)":          make_pipeline(StandardScaler(), KNeighborsClassifier(n_neighbors=31)),
     "Decision tree (depth 5)": DecisionTreeClassifier(max_depth=5, random_state=0),
-    "Logistic regression": make_pipeline(StandardScaler(), LogisticRegression(max_iter=3000)),
 }
 
 
@@ -56,4 +54,4 @@ for name, model in MODELS.items():
 
 json.dump(dict(threshold=threshold, n_train=int(len(ytr)), n_test=int(len(yte)),
                test_high=int(yte.sum()), models=out),
-          open(os.path.join(os.path.dirname(__file__), "four_models.json"), "w"), indent=1)
+          open(os.path.join(os.path.dirname(__file__), "three_models.json"), "w"), indent=1)

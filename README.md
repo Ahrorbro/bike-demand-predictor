@@ -1,12 +1,90 @@
-# Bike Demand Predictor
+# Identify High-Demand Rental Periods: Seoul Bike Sharing
 
-Live: https://ahrorbro.github.io/bike-demand-predictor/
+**Live app:** https://ahrorbro.github.io/bike-demand-predictor/
+**Interactive explainer:** https://ahrorbro.github.io/bike-demand-predictor/explainer/
 
-Enter the hour, type of day and weather. The page predicts whether Seoul bike-sharing demand will be **high** (more than 997 bikes in the hour) or **normal**.
+Data Science course project: Ahrorbek Xaldaraliyev (260415), group AF2-13.
 
-- Model: scikit-learn `HistGradientBoostingClassifier`, 34 features (hour one-hot, weather, holiday, weekend). It runs in the browser from `model.json`, and the predictions match scikit-learn exactly.
-- Test on unseen months (Sep–Nov 2018): accuracy 83.3%, ROC-AUC 0.93.
-- Data: Seoul Bike Sharing Demand, UCI Machine Learning Repository #560 (Sathishkumar V E, Park & Cho, 2020).
-- `export_model.py` trains the model and exports it: `python export_model.py SeoulBikeData.csv model.json`
+You enter an hour, a type of day and the weather. The model predicts whether Seoul bike-sharing demand in that hour will be **high** (more than 997 bikes, a threshold set on the training data) or **normal**, and gives a probability.
 
-Course project by Ahrorbek Xaldaraliyev. Built with help from an AI assistant (Claude).
+## Results (test on unseen months, Sep–Nov 2018)
+
+| Model | Accuracy | Precision | Recall | F1 | ROC-AUC |
+|---|---|---|---|---|---|
+| **Gradient boosting (chosen)** | 0.833 | 0.903 | 0.662 | 0.764 | 0.932 |
+| SVM RBF (scaled) | 0.843 | 0.948 | 0.650 | 0.772 | 0.960 |
+| kNN scaled (k=31) | 0.831 | 0.909 | 0.652 | 0.759 | 0.946 |
+| SVM linear (scaled) | 0.784 | 0.917 | 0.518 | 0.662 | 0.927 |
+| Naive Bayes | 0.754 | 0.626 | 0.989 | 0.767 | 0.924 |
+| kNN unscaled (k=31) | 0.717 | 0.755 | 0.456 | 0.569 | 0.773 |
+
+An honest note: a tuned RBF SVM ties gradient boosting in time-series cross-validation (about 0.91) and beats it on the autumn test, mostly in November. We kept `HistGradientBoostingClassifier` because it:
+- gives probabilities, which the cost-based cut-off needs;
+- is easier to explain;
+- needs no feature scaling;
+- is light enough to run in the browser.
+
+## Repository structure
+
+```
+analysis.ipynb          Full analysis: cleaning, EDA, time split, models, evaluation, figures
+data/
+  SeoulBikeData_raw.csv             Original dataset (UCI #560)
+  SeoulBikeData_clean_labelled.csv  Cleaned data with train/test split and the high-demand label
+figures/                Charts produced by the notebook
+results.json            Every number used in the slides/report (written by the notebook)
+
+export_model.py         Retrains the final model on all 12 months and exports its trees to model.json
+index.html + model.json The web app (pure JavaScript, no server; same predictions as scikit-learn)
+
+model_comparison/       Extra runs behind the "why boosting, not kNN/SVM/NB" comparison
+  compare.py            Test-set scores of all models    → compare.json
+  cv_svm.py             SVM cross-validation + per-month AUC
+  cv_gb.py              Light tuning of SVM and boosting
+  perm.py               Permutation importance of boosting
+
+explainer/              Interactive page: trees, sigmoid, boosting, why not other models
+  gen.py                Builds explainer/data.json from the raw data
+```
+
+## How to run
+
+```bash
+pip install -r requirements.txt
+
+# 1. Full analysis (writes figures/ and results.json)
+jupyter notebook analysis.ipynb          # or upload to Google Colab with the data/ folder
+
+# 2. Rebuild the web-app model
+python export_model.py data/SeoulBikeData_raw.csv model.json
+
+# 3. Model comparison
+python model_comparison/compare.py data/SeoulBikeData_raw.csv model_comparison/compare.json
+python model_comparison/cv_svm.py  data/SeoulBikeData_raw.csv model_comparison/compare.py
+python model_comparison/cv_gb.py   data/SeoulBikeData_raw.csv model_comparison/compare.py
+python model_comparison/perm.py    data/SeoulBikeData_raw.csv model_comparison/compare.py
+
+# 4. Run the app / explainer locally
+python -m http.server 8000               # open http://localhost:8000 and /explainer/
+```
+
+Reproducibility, checked on scikit-learn 1.9:
+- `export_model.py` regenerates a byte-identical `model.json`, and its JavaScript predictions match scikit-learn exactly (max difference 0.0).
+- `compare.py` reproduces every score above.
+- The notebook reproduces `results.json`, apart from differences in the 4th decimal place caused by the library version.
+
+## Method in short
+
+- **Data:** 8,760 hourly records from Dec 2017 to Nov 2018. Removing hours when the system was not running leaves 8,465 (6,528 for training, 1,937 for testing).
+- **Split by time:** train on Dec–Aug, test on Sep–Nov. There is no random shuffling, so no information leaks from the future into training.
+- **Label:** "high" means the count is above 997, a threshold taken from the training data only.
+- **Features:** 34 in total. Ten are temperature, humidity, wind, visibility, dew point, solar radiation, rain, snow, holiday and weekend; the other 24 are the hour of the day, one-hot encoded.
+- **Model:** `HistGradientBoostingClassifier`, checked with `TimeSeriesSplit` cross-validation. The decision cut-off is chosen by misclassification cost.
+
+## Data source
+
+Seoul Bike Sharing Demand, UCI Machine Learning Repository #560. Sathishkumar V E, Jangwoo Park & Yongyun Cho (2020), *Using data mining techniques for bike sharing demand prediction in metropolitan city*, Computer Communications 153, 353–366.
+
+## AI-use declaration
+
+Built with help from an AI assistant (Claude), used for code, the web app and the explanations. The analysis decisions, results and their interpretation were checked and are presented by the student.

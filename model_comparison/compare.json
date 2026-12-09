@@ -1,0 +1,66 @@
+{
+ "knn_k_cv": {
+  "5": 0.875,
+  "15": 0.8914,
+  "31": 0.8919,
+  "51": 0.8852,
+  "101": 0.86
+ },
+ "best_k": 31,
+ "models": {
+  "kNN unscaled (k=31)": {
+   "Accuracy": 0.7171,
+   "Precision": 0.7552,
+   "Recall": 0.4558,
+   "F1": 0.5685,
+   "ROC_AUC": 0.773,
+   "fit_s": 0.001,
+   "predict_ms_per_row": 0.0069
+  },
+  "kNN scaled (k=31)": {
+   "Accuracy": 0.8307,
+   "Precision": 0.9085,
+   "Recall": 0.6515,
+   "F1": 0.7588,
+   "ROC_AUC": 0.9464,
+   "fit_s": 0.002,
+   "predict_ms_per_row": 0.0072
+  },
+  "SVM RBF (scaled, C=1)": {
+   "Accuracy": 0.8425,
+   "Precision": 0.9484,
+   "Recall": 0.6503,
+   "F1": 0.7715,
+   "ROC_AUC": 0.96,
+   "fit_s": 0.149,
+   "predict_ms_per_row": 0.0501
+  },
+  "SVM linear (scaled)": {
+   "Accuracy": 0.7837,
+   "Precision": 0.9172,
+   "Recall": 0.5177,
+   "F1": 0.6618,
+   "ROC_AUC": 0.9269,
+   "fit_s": 0.212,
+   "predict_ms_per_row": 0.0148
+  },
+  "Naive Bayes": {
+   "Accuracy": 0.7543,
+   "Precision": 0.6264,
+   "Recall": 0.9886,
+   "F1": 0.7669,
+   "ROC_AUC": 0.9244,
+   "fit_s": 0.001,
+   "predict_ms_per_row": 0.0014
+  },
+  "Gradient boosting (ours)": {
+   "Accuracy": 0.8327,
+   "Precision": 0.9034,
+   "Recall": 0.6616,
+   "F1": 0.7638,
+   "ROC_AUC": 0.9321,
+   "fit_s": 0.575,
+   "predict_ms_per_row": 0.0026
+  }
+ }
+}

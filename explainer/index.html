@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How the bike-rush model works</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a patient teacher; every claim backed by a real number from the Seoul data.
+   IDEA: a see-through machine: one hour goes in, 100 trees each add a number, the sigmoid turns the total into a chance.
+   PICTURE: the live machine at the top: inputs, tree-by-tree score chart, sigmoid curve, verdict.
+   COLOUR and TYPE: deep ink and white; orange = high demand, blue = normal; Space Grotesk titles, Inter text.
+   LAYOUT: machine first, then one section per idea (model, tree, sigmoid, boosting, other methods, words), each with its own live figure. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1d25);--ink:light-dark(#06222e,#e6f0f3);--mut:light-dark(#4f6670,#9fb3bb);--line:light-dark(#d9e3e7,#24414c);
+--card:light-dark(#f2f7f9,#112a34);--deep:light-dark(#06222e,#06161c);--hi:light-dark(#e8621c,#e76624);--lo:light-dark(#0b84c6,#338ced);--mid:light-dark(#e9eef0,#2a3a41);--hiT:light-dark(#b9480c,#ff9a5c);--loT:light-dark(#09679b,#7cc0f5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,50px)}h2{font-size:clamp(28px,3.4vw,40px);margin-bottom:12px}h3{font-size:20px;margin-bottom:6px}
+p{max-width:70ch;margin:0 0 12px}.mut{color:var(--mut)}.small{font-size:14px}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.hero{background:var(--deep);color:#e6f0f3;--ink:#e6f0f3;--bg:#0a1f27;--mut:#9fb3bb;--line:#24414c;--card:#0f2c37;--mid:#2a3a41;--hiT:#ff9a5c;--loT:#7cc0f5;--hi:#e76624;--lo:#338ced}
+.hero .lead{font-size:18px;color:#bcd0d7;max-width:64ch;margin:12px 0 24px}
+.nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.nav .scroll{display:flex;gap:4px;padding:8px max(5vw,16px);white-space:nowrap}
+.nav a{color:var(--ink);text-decoration:none;padding:10px 12px;border-radius:8px;font-weight:600;font-size:15px}.nav a:hover{background:var(--card)}
+@media(max-width:900px){.nav{position:static}}
+.machine{display:grid;grid-template-columns:300px minmax(0,1fr);gap:24px}
+@media(max-width:860px){.machine{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--card);border-radius:16px;padding:18px}
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
+input[type=number],select{width:100%;font:16px Inter,sans-serif;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+input[type=range]{width:100%;accent-color:var(--lo);min-height:32px}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--lo);outline-offset:2px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}.seg button{flex:1}
+.presets{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}.hero .presets button{background:transparent;color:#e6f0f3;border-color:#2f5361}
+.hourv{font:700 34px 'Space Grotesk',sans-serif}
+.fig{position:relative;min-height:300px}.fig>svg,.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.out{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;margin-top:16px}
+@media(max-width:600px){.out{grid-template-columns:minmax(0,1fr)}}
+.verdict{border-radius:16px;padding:20px;background:var(--card);border-left:8px solid var(--lo)}
+.verdict.high{border-left-color:var(--hi)}.pct{font:700 clamp(48px,7vw,72px)/1 'Space Grotesk',sans-serif}
+.tag{display:inline-block;font-weight:700;padding:4px 10px;border-radius:20px;font-size:14px;background:var(--mid);color:var(--ink)}
+.step{font-weight:700;color:var(--hi)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:start}
+@media(max-width:800px){.cols{grid-template-columns:minmax(0,1fr)}}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:13px;color:var(--mut);font-weight:600}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.me td{background:color-mix(in srgb,var(--hi) 12%,transparent);font-weight:600}
+.box{background:var(--card);border-radius:14px;padding:16px 18px;margin:14px 0}
+.key{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--mut);margin:8px 0}.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 9px;border-radius:8px;white-space:nowrap;display:none;z-index:3}
+.pill{font-weight:700}.pill.h{color:var(--hiT)}.pill.l{color:var(--loT)}
+.bar{height:8px;border-radius:4px;background:var(--mid);margin-top:4px;overflow:hidden}.bar>i{display:block;height:100%;border-radius:4px}
+.gl{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}.gl div{background:var(--card);border-radius:12px;padding:14px}.gl b{display:block;margin-bottom:4px}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font-size:14px}html{scroll-padding-top:72px}
+@media(prefers-reduced-motion:no-preference){.verdict{transition:border-color .3s}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
+
+<section class="band hero" id="machine"><div class="wrap">
+<h1>How our model decides if an hour is a bike rush</h1>
+<p class="lead">Set an hour and the weather. You'll watch the real model work: <b>100 small decision trees</b> each add a number, the numbers are summed into a <b>score</b>, and the <b>sigmoid</b> turns that score into a chance of high demand (more than 997 bikes in the hour).</p>
+<div class="presets" id="presets"></div>
+<div class="machine">
+ <div class="panel" id="inputs">
+  <label for="hour">Hour of day</label><div class="hourv" id="hourv">18:00</div><input type="range" id="hour" min="0" max="23" value="18">
+  <div class="seg" id="day" style="margin:10px 0 14px"><button data-v="weekday" aria-pressed="true">Weekday</button><button data-v="weekend">Weekend</button><button data-v="holiday">Holiday</button></div>
+  <div class="f2">
+   <div><label for="temp">Temperature °C</label><input type="number" id="temp" value="26" step="0.5"></div>
+   <div><label for="hum">Humidity %</label><input type="number" id="hum" value="55" min="0" max="100"></div>
+   <div><label for="wind">Wind m/s</label><input type="number" id="wind" value="2.1" step="0.1" min="0"></div>
+   <div><label for="vis">Visibility km</label><input type="number" id="vis" value="16" min="0" max="20"></div>
+   <div><label for="rain">Rain mm/h</label><input type="number" id="rain" value="0" step="0.5" min="0"></div>
+   <div><label for="snow">Snow cm</label><input type="number" id="snow" value="0" step="0.5" min="0"></div>
+  </div>
+  <p class="small mut" style="margin-top:10px" id="auto"></p>
+ </div>
+ <div>
+  <div class="panel"><h3>Step 1–2 · every tree adds a number, and the running total is the score</h3>
+   <div class="key"><span><i style="background:var(--hi)"></i>tree pushes towards HIGH</span><span><i style="background:var(--lo)"></i>tree pushes towards NORMAL</span><span>(bars drawn 4× taller so you can see them)</span><span><i style="background:var(--ink);height:3px"></i>running total (score)</span></div>
+   <div class="fig" id="figScore" style="min-height:260px"><svg></svg><div class="tip"></div></div></div>
+  <div class="out">
+   <div class="panel"><h3>Step 3 · sigmoid: score → chance</h3><div class="fig" id="figSig" style="min-height:220px"><svg></svg></div></div>
+   <div class="verdict" id="verdict"></div>
+  </div>
+ </div>
+</div>
+<p class="small mut" style="margin-top:16px">This is the same model as the web app: HistGradientBoostingClassifier, 100 trees, trained on all 12 months of Seoul data (8,465 hours). Nothing is simulated.</p>
+</div></section>
+
+<nav class="nav"><div class="scroll"><a href="#model">1 What a model is</a><a href="#tree">2 A decision tree</a><a href="#sigmoid">3 The sigmoid</a><a href="#boost">4 Gradient boosting</a><a href="#others">5 Why not other methods</a><a href="#words">6 Words and what to say</a></div></nav>
+
+<section class="band" id="model"><div class="wrap cols">
+<div><h2>1 · What is a “model”?</h2>
+<p>A model is a <b>formula learned from examples</b>. Its inputs are the <b>features</b> (hour, temperature, humidity…) and its output is the <b>label</b> we want: was this hour HIGH (more than 997 bikes) or NORMAL?</p>
+<p><b>Training</b> means the computer looks at thousands of past hours where it already knows the answer and adjusts the formula until it makes few mistakes. <b>Testing</b> means we check it on hours it has never seen.</p>
+<p>We trained on <b>December to August</b> (6,528 hours) and tested on <b>September to November</b> (1,937 hours), because in real life you always predict the future from the past.</p>
+<p>Different <b>methods</b> (decision tree, kNN, SVM, gradient boosting…) are different <i>kinds</i> of formula. Section 5 compares them on the same data.</p></div>
+<div><h3>Real training examples (one row = one hour)</h3><div class="scroll"><table class="stack" id="rows"></table></div>
+<p class="small mut">From the training months. The model sees the features (left) and learns to predict the label (right).</p></div>
+</div></section>
+
+<section class="band" id="tree" style="background:var(--card)"><div class="wrap">
+<h2>2 · One decision tree: a chain of yes/no questions</h2>
+<p>A tree asks a question, sends the hour left (yes) or right (no), asks the next question, and stops at a <b>leaf</b>. Each leaf remembers what share of training hours that reached it were HIGH. This is a <b>real</b> depth-3 tree trained on our data. Your hour's path is highlighted; change the inputs at the top and watch it move.</p>
+<div class="fig" id="figTree" style="min-height:430px"><svg></svg></div>
+<div class="cols" style="margin-top:12px"><div class="box" id="treeSay"></div>
+<div class="box"><b>Why one tree is not enough.</b> This tree has only 8 leaves, so it can give only 8 different answers for every possible hour. On the autumn test it reached ROC-AUC <b id="treeAuc"></b>. Grow it deeper and it starts memorising the training hours (overfitting). Gradient boosting fixes this by adding up <b>100</b> trees, each with about 31 leaves.</div></div>
+</div></section>
+
+<section class="band" id="sigmoid"><div class="wrap cols">
+<div><h2>3 · The sigmoid: turning any number into a chance</h2>
+<p>Adding up 100 tree values gives a <b>score</b> that can be any number, like −4.2 or +3.1. A chance must lie between 0% and 100%. The sigmoid squeezes it into that range:</p>
+<div class="box"><code>chance = 1 / (1 + e<sup>−score</sup>)</code></div>
+<ul><li>score 0 → <b>50%</b>, completely unsure</li><li>positive score → above 50%, leaning HIGH</li><li>negative score → below 50%, leaning NORMAL</li><li>±2 → 88% / 12%; ±4 → 98% / 2%</li></ul>
+<p>The score is the <b>log-odds</b>: score = ln(chance ÷ (1 − chance)). The model starts every hour at the score of the overall share of HIGH hours, then each tree nudges it up or down.</p></div>
+<div class="panel"><label for="z">Drag the score</label><input type="range" id="z" min="-6" max="6" step="0.1" value="0">
+<div class="fig" id="figSig2" style="min-height:280px"><svg></svg></div><p id="zOut" style="font-size:18px;margin-top:8px"></p></div>
+</div></section>
+
+<section class="band" id="boost" style="background:var(--card)"><div class="wrap">
+<h2>4 · Gradient boosting: each tree fixes the mistakes of the ones before</h2>
+<div class="cols"><div>
+<p><span class="step">The loop.</span> Start every hour at the same guess: 25% (the share of HIGH hours in training). Then repeat 100 times:</p>
+<ol><li>Measure the <b>mistake</b> for each training hour: truth (1 or 0) minus the current chance.</li>
+<li>Fit a small tree whose job is to predict those mistakes. That is the “gradient”: the direction that reduces the error.</li>
+<li>Add the tree's leaf values to every hour's score, but only a small step (learning rate 0.1), so no single tree takes over.</li></ol>
+<p><b>Random forest</b> grows its trees side by side and lets them vote. <b>Boosting</b> grows them one after another, each correcting the last. That is the whole difference.</p>
+<h3 style="margin-top:20px">Accuracy as trees are added (real run)</h3>
+<div class="key"><span><i style="background:var(--lo)"></i>training months</span><span><i style="background:var(--hi)"></i>test months (never seen)</span></div>
+<div class="fig" id="figCurve" style="min-height:280px"><svg></svg><div class="tip"></div></div>
+<p class="small mut">With 1 tree the test accuracy is 59% (it says “normal” for almost everything). By 100 trees it reaches 83%. The gap between the two lines is the cost of predicting autumn from winter and summer.</p></div>
+<div><h3>Your hour, tree by tree</h3>
+<p class="small mut">Each tree sorts your hour into a group with yes/no questions (summarised below), and that group's leaf adds a number to the score.</p>
+<div id="paths"></div></div></div>
+<h3 style="margin-top:28px">Watch real test hours get corrected</h3>
+<p class="small mut">Chance of HIGH after each number of trees. These autumn hours were never seen in training. Every hour starts at 25% and the trees push it towards the truth.</p>
+<div class="scroll"><table id="mist" style="min-width:640px"></table></div>
+</div></section>
+
+<section class="band" id="others"><div class="wrap">
+<h2>5 · Why not kNN, SVM, logistic regression, or one tree?</h2>
+<p>To <b>see</b> how each method draws its boundary, we trained every method on just two features, <b>temperature</b> and <b>hour</b>. Orange areas mean the method predicts HIGH, blue means NORMAL. Dots are real training hours. The ring is your hour.</p>
+<div class="seg" id="mpick" style="max-width:760px;margin-bottom:10px"></div>
+<div class="cols"><div><div class="fig" id="figMap" style="min-height:420px"><canvas></canvas><svg></svg><div class="tip"></div></div>
+<div class="key"><span><i style="background:var(--hi)"></i>HIGH hour (dot) / predicts HIGH (area)</span><span><i style="background:var(--lo)"></i>NORMAL</span></div></div>
+<div class="box" id="mapSay"></div></div>
+
+<h3 style="margin-top:28px">kNN, live: which past hours does it think are “similar” to yours?</h3>
+<p>kNN finds the 31 most similar training hours and lets them vote. “Similar” means a small distance across all features, so <b>units matter</b>. Visibility runs up to 2,000 while temperature only spans about 55 degrees. Toggle scaling and look at the hours it picks.</p>
+<div class="seg" id="kscale" style="max-width:420px;margin-bottom:10px"><button data-v="1" aria-pressed="true">Scaled (correct)</button><button data-v="0">Not scaled</button></div>
+<div class="cols"><div class="scroll"><table id="knnT"></table></div><div class="box" id="knnSay"></div></div>
+
+<h3 style="margin-top:28px">All methods with all 34 features, on the same autumn test months</h3>
+<div class="scroll"><table class="stack" id="allT"></table></div>
+<p class="small mut">“CV AUC” is time-series cross-validation inside the training months; that is the fair score for choosing a model. The kNN, SVM and naive Bayes rows were run afterwards with the same split and features.</p>
+</div></section>
+
+<section class="band" id="words" style="background:var(--card)"><div class="wrap">
+<h2>6 · Words to know, and what to say</h2>
+<div class="gl" id="gloss"></div>
+<div class="box" style="margin-top:20px;background:var(--bg)"><h3>Your one-minute answer</h3>
+<p>“We predict whether an hour will be a rush, more than 997 bikes, from the weather and the time. We used gradient boosting: 100 small trees, each correcting the mistakes of the ones before; their numbers are summed and a sigmoid turns the sum into a probability. We trained on December to August and tested on September to November, so the test is honest about the future: 83% accuracy, 90% precision, ROC-AUC 0.93. We also tried logistic regression, a single tree, random forest, kNN, SVM and naive Bayes. SVM was a close competitor. It tied in cross-validation and was better on the autumn test. We kept boosting because the app needs probabilities to set the cut-off by cost, trees show which features matter, need no scaling, and the model is light enough to run in the browser.”</p></div>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id), css=n=>getComputedStyle(document.body).getPropertyValue(n).trim();
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sig=z=>1/(1+Math.exp(-z)), f1=x=>(Math.round(x*10)/10).toString(), pc=p=>Math.round(p*100)+'%';
+let M=null,D=null; const st={hour:18,day:'weekday',kScaled:1,map:'boost'};
+const PRE=[["Summer evening rush",{hour:18,day:'weekday',temp:26,hum:55,wind:2.1,vis:16,rain:0,snow:0}],["Rainy weekday morning",{hour:8,day:'weekday',temp:14,hum:90,wind:1.5,vis:6,rain:3,snow:0}],
+["Freezing winter night",{hour:2,day:'weekday',temp:-8,hum:40,wind:1.8,vis:20,rain:0,snow:0}],["Autumn Sunday afternoon",{hour:15,day:'weekend',temp:18,hum:45,wind:2,vis:20,rain:0,snow:0}],["Cold rush hour",{hour:8,day:'weekday',temp:3,hum:50,wind:1.2,vis:20,rain:0,snow:0}]];
+$('presets').innerHTML=PRE.map((p,i)=>`<button data-i="${i}">${p[0]}</button>`).join('');
+const UNIT={temp:'°C',humidity:'%',wind:' m/s',visibility:'',dew_point:'°C',solar:' MJ/m²',rain:' mm',snow:' cm'};
+const NAME={temp:'temperature',humidity:'humidity',wind:'wind',visibility:'visibility',dew_point:'dew point',solar:'sunshine',rain:'rain',snow:'snow',holiday:'holiday',weekend:'weekend'};
+function inp(){const g=id=>parseFloat($(id).value)||0;const T=g('temp'),RH=Math.min(100,Math.max(1,g('hum')));const a=17.62,b=243.12,ga=Math.log(RH/100)+a*T/(b+T);
+ return {temp:T,humidity:RH,wind:g('wind'),visibility:Math.min(2000,g('vis')*100),dew_point:b*ga/(a-ga),solar:+(M.solar_by_hour[st.hour]??0),rain:g('rain'),snow:g('snow'),holiday:st.day==='holiday'?1:0,weekend:st.day==='weekend'?1:0}}
+function vec(o){return M.features.map(f=>f.startsWith('h_')?(+f.slice(2)===st.hour?1:0):o[f])}
+function q_unused(feat,thr,goLeft){ // human sentence for one split
+ if(feat.startsWith('h_')){const h=feat.slice(2);return goLeft?`hour is not ${h}:00`:`hour is ${h}:00`}
+ if(feat==='holiday'||feat==='weekend')return goLeft?`not a ${feat}`:`is a ${feat}`;
+ const t=feat==='visibility'?f1(thr/100)+' km':f1(thr)+UNIT[feat];return `${NAME[feat]} ${goLeft?'≤':'>'} ${t}`}
+function compact(steps){const lo={},hi={},notH=[],out=[];let isH=null,flags=[];for(const [f,thr,L] of steps){if(f.startsWith('h_')){if(L)notH.push(+f.slice(2));else isH=+f.slice(2)}else if(f==='holiday'||f==='weekend')flags.push(L?'not a '+f:'is a '+f);else if(L)hi[f]=Math.min(hi[f]??Infinity,thr);else lo[f]=Math.max(lo[f]??-Infinity,thr)}
+ const fm=(f,v)=>f==='visibility'?f1(v/100)+' km':f1(v)+UNIT[f];for(const f of new Set([...Object.keys(lo),...Object.keys(hi)])){const a=lo[f],b=hi[f];out.push(a!==undefined&&b!==undefined?`${NAME[f]} between ${fm(f,a)} and ${fm(f,b)}`:a!==undefined?`${NAME[f]} > ${fm(f,a)}`:`${NAME[f]} ≤ ${fm(f,b)}`)}
+ if(isH!==null)out.push(`hour is ${isH}:00`);else if(notH.length)out.push(`hour is not ${notH.sort((a,b)=>a-b).join(', ')}`);return out.concat(flags)}
+function run(x){let s=M.base;const contrib=[],run=[s],paths=[];for(const t of M.trees){let i=0;const p=[];while(!t[i][4]){const L=x[t[i][0]]<=t[i][1];p.push([M.features[t[i][0]],t[i][1],L]);i=L?t[i][2]:t[i][3]}contrib.push(t[i][5]);s+=t[i][5];run.push(s);paths.push(compact(p))}return {score:s,contrib,run,paths}}
+function grid(svg,W,H,pad,xs,ys,xt,yt,xl,yl){let g='';const C=css('--line'),T=css('--mut');for(const v of yt){const y=ys(v);g+=`<line x1="${pad.l}" x2="${W-pad.r}" y1="${y}" y2="${y}" stroke="${C}"/><text x="${pad.l-6}" y="${y+4}" text-anchor="end" font-size="12" fill="${T}">${yl(v)}</text>`}
+ for(const v of xt){g+=`<text x="${xs(v)}" y="${H-pad.b+18}" text-anchor="middle" font-size="12" fill="${T}">${xl(v)}</text>`}return g}
+let R=null;
+function drawScore(){const box=$('figScore'),s=box.querySelector('svg'),W=s.clientWidth,H=s.clientHeight;if(!R||!W)return;const pad={l:44,r:34,t:12,b:28};
+ const vals=R.run.concat(R.contrib,[0]);let lo=Math.min(...vals),hi=Math.max(...vals);lo=Math.floor(lo)-.5;hi=Math.ceil(hi)+.5;
+ const xs=i=>pad.l+(W-pad.l-pad.r)*i/100,ys=v=>pad.t+(H-pad.t-pad.b)*(hi-v)/(hi-lo),bw=Math.max(1,(W-pad.l-pad.r)/100-2);
+ let g=grid(s,W,H,pad,xs,ys,W<520?[0,50,100]:[0,20,40,60,80,100],[...Array(Math.floor(hi-lo)+1)].map((_,i)=>Math.ceil(lo)+i).filter(v=>v<=hi),v=>v===0?'start':'tree '+v,v=>v);
+ g+=`<line x1="${pad.l}" x2="${W-pad.r}" y1="${ys(0)}" y2="${ys(0)}" stroke="${css('--mut')}" stroke-dasharray="4 3"/>`;
+ R.contrib.forEach((c,i)=>{const x=xs(i+1)-bw/2,y0=ys(0),y1=ys(c*4);g+=`<rect x="${x}" y="${Math.min(y0,y1)}" width="${bw}" height="${Math.max(1,Math.abs(y1-y0))}" rx="1" fill="${c>=0?'var(--hi)':'var(--lo)'}" opacity=".85"/>`});
+ g+=`<polyline fill="none" stroke="var(--ink)" stroke-width="2.5" points="${R.run.map((v,i)=>xs(i)+','+ys(v)).join(' ')}"/>`;
+ g+=`<circle cx="${xs(100)}" cy="${ys(R.score)}" r="5" fill="var(--ink)" stroke="var(--card)" stroke-width="2"/><text x="${xs(100)-8}" y="${ys(R.score)-10}" text-anchor="end" font-size="13" font-weight="700" fill="var(--ink)">score ${R.score.toFixed(2)}</text>`;
+ g+=`<text x="${xs(0)+6}" y="${ys(R.run[0])-8}" font-size="12" fill="${css('--mut')}">start ${R.run[0].toFixed(2)}</text><rect id="hit" x="${pad.l}" y="${pad.t}" width="${W-pad.l-pad.r}" height="${H-pad.t-pad.b}" fill="transparent"/>`;
+ s.innerHTML=g;const tip=box.querySelector('.tip');
+ s.querySelector('#hit').onpointermove=e=>{const r=s.getBoundingClientRect();const i=Math.max(1,Math.min(100,Math.round((e.clientX-r.left-pad.l)/(W-pad.l-pad.r)*100)));
+  tip.style.display='block';tip.innerHTML=`tree ${i}: added ${R.contrib[i-1]>=0?'+':''}${R.contrib[i-1].toFixed(3)}<br>running score ${R.run[i].toFixed(2)} → ${pc(sig(R.run[i]))}`;tip.style.left=Math.min(W-170,e.clientX-r.left+10)+'px';tip.style.top=(e.clientY-r.top-50)+'px'};
+ s.querySelector('#hit').onpointerleave=()=>tip.style.display='none'}
+function drawSig(id,z,big){const s=$(id).querySelector('svg'),W=s.clientWidth,H=s.clientHeight;if(!W)return;const pad={l:40,r:12,t:12,b:26},A=Math.max(6,Math.ceil(Math.abs(z)));
+ const xs=v=>pad.l+(W-pad.l-pad.r)*(v+A)/(2*A),ys=p=>pad.t+(H-pad.t-pad.b)*(1-p);let g=grid(s,W,H,pad,xs,ys,[-A,0,A],[0,.5,1],v=>v,v=>pc(v));
+ let pts=[];for(let v=-A;v<=A+1e-9;v+=A/60)pts.push(xs(v)+','+ys(sig(v)));g+=`<polyline fill="none" stroke="var(--ink)" stroke-width="2" points="${pts.join(' ')}"/>`;
+ const p=sig(z),c=p>=.5?'var(--hi)':'var(--lo)';g+=`<line x1="${xs(z)}" x2="${xs(z)}" y1="${ys(0)}" y2="${ys(p)}" stroke="${c}" stroke-dasharray="4 3"/><line x1="${pad.l}" x2="${xs(z)}" y1="${ys(p)}" y2="${ys(p)}" stroke="${c}" stroke-dasharray="4 3"/>`;
+ g+=`<circle cx="${xs(z)}" cy="${ys(p)}" r="7" fill="${c}" stroke="var(--card)" stroke-width="2"/><text x="${xs(z)+(z>0?-10:10)}" y="${ys(p)+(p>.5?22:-12)}" text-anchor="${z>0?'end':'start'}" font-size="14" font-weight="700" fill="var(--ink)">${z.toFixed(2)} → ${pc(p)}</text>`;
+ g+=`<text x="${W-pad.r}" y="${H-4}" text-anchor="end" font-size="12" fill="${css('--mut')}">score</text>`;s.innerHTML=g}
+const TPOS=[[.5,0],[.25,1],[.125,2],[.0625,3],[.1875,3],[.375,2],[.3125,3],[.4375,3],[.75,1],[.625,2],[.5625,3],[.6875,3],[.875,2],[.8125,3],[.9375,3]];
+function treePath(x){const T=D.tree,on=new Set([0]);let i=0;while(T[i].f){const fi=M.features.indexOf(T[i].f);i=x[fi]<=T[i].thr?T[i].l:T[i].r;on.add(i)}return {on,leaf:i}}
+function drawTree(){const s=$('figTree').querySelector('svg'),W=s.clientWidth,H=s.clientHeight;if(!W||!D)return;const T=D.tree,x=vec(inp()),{on,leaf}=treePath(x),narrow=W<700;
+ const P=i=>[TPOS[i][0]*W,26+TPOS[i][1]*(H-70)/3];let g='';
+ T.forEach((n,i)=>{if(n.f){for(const [c,yes] of [[n.l,1],[n.r,0]]){const a=P(i),b=P(c),act=on.has(i)&&on.has(c);g+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${act?'var(--ink)':'var(--line)'}" stroke-width="${act?3:1.5}"/>`;
+  if(!narrow)g+=`<text x="${(a[0]+b[0])/2+(yes?-8:8)}" y="${(a[1]+b[1])/2}" text-anchor="${yes?'end':'start'}" font-size="12" fill="${css('--mut')}">${yes?'yes':'no'}</text>`}}});
+ T.forEach((n,i)=>{const [cx,cy]=P(i),act=on.has(i),bw=narrow?(n.f?84:46):(n.f?178:96),bh=n.f?44:52;
+  const lab=n.f?(n.f.startsWith('h_')?`hour = ${n.f.slice(2)}?`:(n.f==='holiday'||n.f==='weekend')?`${n.f}?`:`${NAME[n.f]} ≤ ${f1(n.thr)}${UNIT[n.f]}?`):'';
+  const lab2=n.f&&n.f.startsWith('h_')?'(yes = not 8)':'';
+  if(n.f){g+=`<rect x="${cx-bw/2}" y="${cy-bh/2}" width="${bw}" height="${bh}" rx="10" fill="var(--bg)" stroke="${act?'var(--ink)':'var(--line)'}" stroke-width="${act?2.5:1}"/><text x="${cx}" y="${cy+5}" text-anchor="middle" font-size="${narrow?10:14}" font-weight="600" fill="var(--ink)">${n.f.startsWith('h_')?'hour ≠ '+n.f.slice(2)+'?':lab}</text>`}
+  else{const c=n.high>=.5?'var(--hi)':'var(--lo)';g+=`<rect x="${cx-bw/2}" y="${cy-bh/2}" width="${bw}" height="${bh}" rx="10" fill="${act?c:'var(--bg)'}" stroke="${c}" stroke-width="2"/><text x="${cx}" y="${cy-3}" text-anchor="middle" font-size="${narrow?11:15}" font-weight="700" fill="${act?'#fff':'var(--ink)'}">${pc(n.high)} high</text><text x="${cx}" y="${cy+15}" text-anchor="middle" font-size="${narrow?9:12}" fill="${act?'#fff':css('--mut')}">${n.n} hours</text>`}});
+ s.innerHTML=g;const L=T[leaf];
+ $('treeSay').innerHTML=`<b>Your hour lands in a leaf where ${pc(L.high)} of ${L.n.toLocaleString()} training hours were HIGH</b>, so this single tree says <span class="pill ${L.high>=.5?'h':'l'}">${L.high>=.5?'HIGH':'NORMAL'}</span>. Notice the questions: the tree picked <b>temperature</b> first because that split separates busy and quiet hours best (it lowers the “impurity” the most).`}
+function verdict(){const p=sig(R.score),h=p>=.5;$('verdict').className='verdict'+(h?' high':'');
+ $('verdict').innerHTML=`<div class="small mut">Step 4 · decision (cut-off 50%)</div><div class="pct" style="color:${h?'var(--hiT)':'var(--loT)'}">${pc(p)}</div><div style="margin:6px 0 10px"><span class="tag">${h?'HIGH demand: send extra bikes':'NORMAL: no action'}</span></div>
+ <div class="small mut">start ${R.run[0].toFixed(2)} + 100 trees (${R.contrib.reduce((a,c)=>a+c,0)>=0?'+':''}${R.contrib.reduce((a,c)=>a+c,0).toFixed(2)}) = score ${R.score.toFixed(2)} → sigmoid → ${pc(p)}</div>`}
+function paths(){$('paths').innerHTML=[0,1,2,3,4].map(i=>`<div class="box" style="background:var(--bg);margin:8px 0;padding:12px 14px"><b>Tree ${i+1}</b> <span class="mut small">put your hour in the group:</span> ${R.paths[i].map(esc).join(' · ')}<br><span class="small">leaf value <b class="pill ${R.contrib[i]>=0?'h':'l'}">${R.contrib[i]>=0?'+':''}${R.contrib[i].toFixed(3)}</b> · score now ${R.run[i+1].toFixed(2)} (${pc(sig(R.run[i+1]))})</span></div>`).join('')+
+ `<p class="small mut">…and 95 more trees. Hover the score chart at the top to see any of them.</p>`}
+function drawCurve(){const box=$('figCurve'),s=box.querySelector('svg'),W=s.clientWidth,H=s.clientHeight;if(!W||!D)return;const pad={l:44,r:76,t:10,b:28},C=D.curve;
+ const xs=n=>pad.l+(W-pad.l-pad.r)*(n-1)/99,ys=v=>pad.t+(H-pad.t-pad.b)*(1-(v-.5)/.5);let g=grid(s,W,H,pad,xs,ys,[1,25,50,75,100],[.5,.6,.7,.8,.9,1],v=>v+(v===1?' tree':''),v=>pc(v));
+ for(const [k,c,l] of [['train_acc','var(--lo)','train'],['test_acc','var(--hi)','test']]){g+=`<polyline fill="none" stroke="${c}" stroke-width="2" points="${C.map(d=>xs(d.n)+','+ys(d[k])).join(' ')}"/><text x="${W-pad.r+6}" y="${ys(C[99][k])+4}" font-size="12" font-weight="600" fill="var(--ink)">${l} ${pc(C[99][k])}</text>`}
+ g+=`<line id="cx" y1="${pad.t}" y2="${H-pad.b}" stroke="var(--mut)" visibility="hidden"/><rect id="hit" x="${pad.l}" y="${pad.t}" width="${W-pad.l-pad.r}" height="${H-pad.t-pad.b}" fill="transparent"/>`;s.innerHTML=g;const tip=box.querySelector('.tip'),cx=s.querySelector('#cx');
+ s.querySelector('#hit').onpointermove=e=>{const r=s.getBoundingClientRect(),n=Math.max(1,Math.min(100,Math.round((e.clientX-r.left-pad.l)/(W-pad.l-pad.r)*99)+1)),d=C[n-1];cx.setAttribute('x1',xs(n));cx.setAttribute('x2',xs(n));cx.setAttribute('visibility','visible');
+  tip.style.display='block';tip.innerHTML=`${n} trees<br>train ${pc(d.train_acc)} · test ${pc(d.test_acc)} · test AUC ${d.test_auc.toFixed(3)}`;tip.style.left=Math.min(W-200,e.clientX-r.left+10)+'px';tip.style.top='10px'};
+ s.querySelector('#hit').onpointerleave=()=>{tip.style.display='none';cx.setAttribute('visibility','hidden')}}
+const MAPS={logistic:['Logistic regression','One <b>straight</b> boundary. It can only say “warmer and later = busier”. It cannot learn that demand peaks at 8:00 and 18:00 and drops at night, so the whole evening and the morning rush blur together.'],
+ tree:['One decision tree (depth 3)','Boxes with straight edges: a few yes/no questions cut the map into rectangles. Simple and readable, but blocky: every hour inside a box gets the same answer.'],
+ knn:['kNN (k = 31, scaled)','A boundary that follows the dots: each point asks its 31 nearest neighbours. On 2 features this works well, but it must keep every training hour and needs scaling, and it can’t explain why.'],
+ svm:['SVM (RBF kernel, C = 10, scaled)','A smooth curved boundary with the widest possible margin between the classes. Strong, but it needs scaling, only outputs a distance (probability needs an extra step), and is hard to explain.'],
+ boost:['Gradient boosting (ours)','Many small trees added together: the boundary is built from boxes, but 100 of them make it fit the morning and evening peaks closely. It gives probabilities directly and needs no scaling.']};
+$('mpick').innerHTML=Object.entries(MAPS).map(([k,v])=>`<button data-v="${k}" aria-pressed="${k===st.map}">${v[0].split(' (')[0]}</button>`).join('');
+const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
+function rgb(v){probe.style.color=`var(${v})`;return getComputedStyle(probe).color.match(/[\d.]+/g).slice(0,3).map(Number)}
+function mix(A,B,t){return `rgb(${A.map((v,i)=>Math.round(v+(B[i]-v)*t)).join(',')})`}
+function drawMap(){const box=$('figMap'),cv=box.querySelector('canvas'),s=box.querySelector('svg'),W=s.clientWidth,H=s.clientHeight;if(!W||!D)return;const mp=D.maps,m=mp.models[st.map],T=mp.temps,Hs=mp.hours;
+ const pad={l:40,r:10,t:8,b:30},tmin=T[0]-.75,tmax=T[T.length-1]+.75,xs=t=>pad.l+(W-pad.l-pad.r)*(t-tmin)/(tmax-tmin),ys=h=>pad.t+(H-pad.t-pad.b)*(h+.5)/24;
+ const dpr=devicePixelRatio||1;cv.width=W*dpr;cv.height=H*dpr;const c=cv.getContext('2d');c.scale(dpr,dpr);const lo=rgb('--lo'),hi=rgb('--hi'),mid=rgb('--mid');
+ Hs.forEach((h,hi_)=>T.forEach((t,ti)=>{const p=m.grid[hi_*T.length+ti];c.fillStyle=p<.5?mix(lo,mid,p/.5):mix(mid,hi,(p-.5)/.5);c.globalAlpha=.55;c.fillRect(xs(t-.75),ys(h-.5),xs(t+.75)-xs(t-.75)+.5,ys(h+.5)-ys(h-.5)+.5)}));c.globalAlpha=1;
+ let g=grid(s,W,H,pad,xs,ys,[-10,0,10,20,30],[0,6,12,18,23],v=>v+'°C',v=>v+':00');
+ for(const [t,h,y] of mp.pts)g+=`<circle cx="${xs(t)}" cy="${ys(h)+(Math.sin(t*7)*.3)*(H-pad.t-pad.b)/24}" r="2.6" fill="${y?'var(--hi)':'var(--lo)'}" stroke="var(--bg)" stroke-width=".8"/>`;
+ const o=inp();g+=`<circle cx="${xs(Math.max(tmin,Math.min(tmax,o.temp)))}" cy="${ys(st.hour)}" r="11" fill="none" stroke="var(--ink)" stroke-width="3"/><rect id="hit" x="${pad.l}" y="${pad.t}" width="${W-pad.l-pad.r}" height="${H-pad.t-pad.b}" fill="transparent"/>`;s.innerHTML=g;
+ const tip=box.querySelector('.tip');s.querySelector('#hit').onpointermove=e=>{const r=s.getBoundingClientRect(),t=tmin+(e.clientX-r.left-pad.l)/(W-pad.l-pad.r)*(tmax-tmin),h=Math.round((e.clientY-r.top-pad.t)/(H-pad.t-pad.b)*24-.5);
+  const ti=Math.max(0,Math.min(T.length-1,Math.round((t-T[0])/1.5))),hh=Math.max(0,Math.min(23,h));tip.style.display='block';tip.innerHTML=`${T[ti]}°C at ${hh}:00 → ${pc(m.grid[hh*T.length+ti])} HIGH`;tip.style.left=Math.min(W-170,e.clientX-r.left+10)+'px';tip.style.top=(e.clientY-r.top-34)+'px'};
+ s.querySelector('#hit').onpointerleave=()=>tip.style.display='none';
+ $('mapSay').innerHTML=`<h3>${MAPS[st.map][0]}</h3><p>${MAPS[st.map][1]}</p><p class="small mut">On these 2 features only: test ROC-AUC ${m.auc.toFixed(3)}, accuracy ${pc(m.acc)}. With 2 features every method is handicapped; the fair comparison with all 34 features is in the table below.</p>`}
+function knn(){if(!D)return;const K=D.knn,o=inp(),xv=K.num.map(f=>o[f]),sc=st.kScaled,F=34;const mu=K.mu,sd=K.sd;const q=xv.concat([...Array(24)].map((_,h)=>h===st.hour?1:0));
+ const d=K.rows.map((r,i)=>{let s=0;for(let j=0;j<10;j++){const a=sc?(q[j]-mu[j])/sd[j]:q[j],b=sc?(r[j]-mu[j])/sd[j]:r[j];s+=(a-b)**2}
+  for(let h=0;h<24;h++){const a=h===st.hour?1:0,b=h===r[10]?1:0;if(a!==b){s+=sc?(1/sd[10+h])**2:1}}return [s,i]});d.sort((a,b)=>a[0]-b[0]);const nb=d.slice(0,31).map(x=>K.rows[x[1]]);
+ const votes=nb.filter(r=>r[12]).length,hrs=new Set(nb.map(r=>r[10])).size;
+ $('knnT').innerHTML=`<thead><tr><th>Date</th><th class="n">Hour</th><th class="n">Temp</th><th class="n">Visibility</th><th class="n">Bikes</th><th>Label</th></tr></thead><tbody>`+nb.slice(0,8).map(r=>`<tr><td>${esc(r[13])}</td><td class="n">${r[10]}:00</td><td class="n">${r[0]}°C</td><td class="n">${f1(r[3]/100)} km</td><td class="n">${r[11].toLocaleString()}</td><td><span class="pill ${r[12]?'h':'l'}">${r[12]?'HIGH':'normal'}</span></td></tr>`).join('')+`</tbody>`;
+ $('knnSay').innerHTML=`<p><b>${votes} of 31</b> neighbours were HIGH → kNN says <span class="pill ${votes>=16?'h':'l'}">${votes>=16?'HIGH':'NORMAL'}</span> (${pc(votes/31)}).</p><p>The 31 neighbours come from <b>${hrs}</b> different hour${hrs>1?'s':''} of the day. `+
+ (sc?`With scaling, every feature counts fairly, so the neighbours match your hour and weather.</p>`:`Without scaling, the distance is dominated by <b>visibility</b> (numbers up to 2,000), so kNN picks hours with similar visibility even if the time and temperature are different. Full test result without scaling: ROC-AUC 0.77 instead of 0.95.</p>`)+
+ `<p class="small mut">Other limits: it stores all 6,528 hours and compares every new hour with all of them, and it can't tell you why an hour is busy.</p>`}
+const ALL=[["Baseline: always “normal”","59%","0%","0%","0.50","0.50","Catches no rush at all. Shows why accuracy alone misleads."],["Logistic regression","75%","93%","43%","0.93","0.885","One straight boundary; misses the 8:00 / 18:00 peaks and “too hot” effects."],
+["Naive Bayes","75%","63%","99%","0.92","—","Assumes features are independent, but temperature and dew point correlate at 0.91, so it raises a false alarm for almost every hour."],["Decision tree (depth 5)","72%","78%","44%","0.80","0.719","At most 32 answers, unstable, overfits if deeper."],
+["kNN (k = 31, scaled)","83%","91%","65%","0.95","0.892","Good after scaling, but lower in CV; stores all data; no explanation."],["Random forest","82%","91%","62%","0.91","0.888","Close second; boosting beat it on recall and AUC and is lighter."],
+["SVM (RBF, C = 1)","84%","95%","65%","0.96","0.895","Real competitor: tuned (C = 10) it ties boosting in CV (0.909) and wins on autumn test. Kept boosting for probabilities, explanations, size."],["Gradient boosting (ours)","83%","90%","66%","0.93","0.898","Best CV among the original five; probabilities for the cost cut-off; light enough for the browser."]];
+$('allT').innerHTML=`<thead><tr><th>Method</th><th class="n">Accuracy</th><th class="n">Precision</th><th class="n">Recall</th><th class="n">ROC-AUC test</th><th class="n">CV AUC</th><th>Why (not)</th></tr></thead><tbody>`+ALL.map((r,i)=>`<tr class="${i===7?'me':''}">${r.map((c,j)=>`<td class="${j>0&&j<6?'n':''}">${c}</td>`).join('')}</tr>`).join('')+`</tbody>`;
+const GL=[["Model","A formula learned from examples: features in, prediction out."],["Feature","An input, e.g. temperature or “is it 18:00?”. We have 34."],["Label","The answer we want: HIGH (more than 997 bikes) or NORMAL."],["Training / test set","Learn on Dec–Aug; check on Sep–Nov, never seen before."],
+["Decision tree","A chain of yes/no questions ending in a leaf."],["Leaf","The end of a tree path. In a single tree it stores the share of HIGH hours; in boosting it stores a number added to the score."],["Score (log-odds)","The sum of the start value and all leaf values. Any number; 0 means 50%."],["Sigmoid","1 / (1 + e^−score). Turns the score into a chance between 0 and 1."],
+["Gradient boosting","Trees built one after another; each fits the mistakes left by the previous ones."],["Learning rate","How big a step each new tree may take (0.1). Small steps = less overfitting."],["Overfitting","Memorising training data instead of learning the pattern; good on train, bad on test."],["Cross-validation","Testing on several slices of the training months to choose a model fairly."],
+["Precision","Of the hours we called HIGH, how many really were (90%)."],["Recall","Of the real HIGH hours, how many we caught (66%)."],["ROC-AUC","How well the model ranks busy hours above quiet ones, at every cut-off (0.93; 0.5 = guessing)."],["Scaling","Putting features on the same range. Needed for kNN, SVM and logistic regression; not for trees."]];
+$('gloss').innerHTML=GL.map(([a,b])=>`<div><b>${a}</b>${b}</div>`).join('');
+function rows(){const K=D.knn;const pick=[0,1250,2600,4300,5800].map(i=>K.rows[i]);$('rows').innerHTML=`<thead><tr><th>Date</th><th class="n">Hour</th><th class="n">Temp</th><th class="n">Humidity</th><th class="n">Rain</th><th class="n">Weekend</th><th class="n">Bikes</th><th>Label</th></tr></thead><tbody>`+
+ pick.map(r=>`<tr><td>${esc(r[13])}</td><td class="n">${r[10]}:00</td><td class="n">${r[0]}°C</td><td class="n">${r[1]}%</td><td class="n">${r[6]} mm</td><td class="n">${r[9]?'yes':'no'}</td><td class="n">${r[11].toLocaleString()}</td><td><span class="pill ${r[12]?'h':'l'}">${r[12]?'HIGH':'normal'}</span></td></tr>`).join('')+`</tbody>`}
+function mistakes(){const n=['start','1','2','5','10','25','50','100'];$('mist').innerHTML=`<thead><tr><th>Hour (bikes)</th><th>Truth</th>${n.map(x=>`<th class="n">${x}</th>`).join('')}</tr></thead><tbody>`+
+ D.mistakes.map(m=>`<tr><td>${esc(m.date)} ${m.hour}:00<br><span class="small mut">${m.temp}°C${m.rain?', rain '+m.rain+' mm':''} · ${m.count.toLocaleString()} bikes</span></td><td><span class="pill ${m.high?'h':'l'}">${m.high?'HIGH':'normal'}</span></td>${m.probs.map(p=>`<td class="n">${pc(p)}<div class="bar"><i style="width:${p*100}%;background:${p>=.5?'var(--hi)':'var(--lo)'}"></i></div></td>`).join('')}</tr>`).join('')+`</tbody>`}
+function update(){if(!M)return;$('hourv').textContent=String(st.hour).padStart(2,'0')+':00';const o=inp();$('auto').textContent=`Filled in automatically: dew point ${f1(o.dew_point)}°C (from temperature and humidity), sunshine ${o.solar} MJ/m² (typical for this hour).`;
+ R=run(vec(o));drawScore();drawSig('figSig',R.score);verdict();paths();if(D){drawTree();drawMap();knn()}}
+function setVals(v){st.hour=v.hour;st.day=v.day;$('hour').value=v.hour;for(const k of ['temp','hum','wind','vis','rain','snow'])$(k).value=v[k];document.querySelectorAll('#day button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===st.day));update()}
+$('presets').onclick=e=>{const b=e.target.closest('button');if(b)setVals(PRE[b.dataset.i][1])};
+$('hour').oninput=e=>{st.hour=+e.target.value;update()};$('inputs').addEventListener('input',e=>{if(e.target.id!=='hour')update()});
+$('day').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.day=b.dataset.v;document.querySelectorAll('#day button').forEach(x=>x.setAttribute('aria-pressed',x===b));update()};
+$('mpick').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.map=b.dataset.v;document.querySelectorAll('#mpick button').forEach(x=>x.setAttribute('aria-pressed',x===b));drawMap()};
+$('kscale').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.kScaled=+b.dataset.v;document.querySelectorAll('#kscale button').forEach(x=>x.setAttribute('aria-pressed',x===b));knn()};
+const zIn=$('z'),zDraw=()=>{const z=+zIn.value;drawSig('figSig2',z);$('zOut').innerHTML=`score <b>${z.toFixed(1)}</b> → chance <b>${pc(sig(z))}</b> → ${sig(z)>=.5?'<span class="pill h">HIGH</span>':'<span class="pill l">NORMAL</span>'}`};zIn.oninput=zDraw;
+const ro=new ResizeObserver(()=>{if(R){drawScore();drawSig('figSig',R.score)}zDraw();if(D){drawTree();drawCurve();drawMap()}});
+for(const id of ['figScore','figSig','figSig2','figTree','figCurve','figMap'])ro.observe($(id));
+const mq=matchMedia('(prefers-color-scheme: dark)');mq.addEventListener('change',()=>{update();if(D)drawCurve()});
+new MutationObserver(()=>{update();if(D)drawCurve()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+fetch('model.json').then(r=>r.json()).then(m=>{M=m;update();return fetch('data.json')}).then(r=>r.json()).then(d=>{D=d;$('treeAuc').textContent=d.tree_auc.toFixed(2);rows();mistakes();drawCurve();update()})
+ .catch(e=>{document.querySelector('.lead').textContent='Could not load the model files: '+e.message});
+zDraw();
+}
+</script>
+</body></html>
